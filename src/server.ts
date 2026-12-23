@@ -1,9 +1,12 @@
 import express, { type Request, type Response } from "express";
+import executionRoutes from "./routes/execution.routes.js";
 
 const app = express();
 const PORT: number = 3000;
 
 app.use(express.json());
+
+app.use("/api", executionRoutes);
 
 app.get("/health", (req: Request, res: Response) => {
     res.status(200).json({
