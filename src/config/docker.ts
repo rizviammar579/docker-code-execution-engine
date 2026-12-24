@@ -1,6 +1,6 @@
 import Docker from "dockerode";
 
-const docker = new Docker({
+const docker: Docker = new Docker({
     socketPath: "/var/run/docker.sock"
 });
 

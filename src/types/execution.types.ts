@@ -20,3 +20,9 @@ export interface ExecutionResponse {
     executionTime: number
 }
 
+export interface CompilationResult {
+    stdout: string;
+    stderr: string;
+    exitCode: number | null;
+}
+

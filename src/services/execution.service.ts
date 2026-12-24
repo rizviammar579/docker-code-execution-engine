@@ -1,0 +1,182 @@
+import docker from "../config/docker.js";
+import type { Container } from "dockerode";
+import tar from "tar-stream";
+import { Writable } from "node:stream";
+import type { ExecutionRequest, ExecutionResponse, CompilationResult } from "../types/execution.types.js";
+
+const createExecutionContainer = async (): Promise<Container> => {
+
+    const container: Container = await docker.createContainer({
+        Image: "cpp-execution-env:1.0",
+        Cmd: ["sleep", "infinity"],
+        WorkingDir: "/workspace"
+    });
+
+    await container.start();
+
+    return container;
+}
+
+
+const createCodeArchive = (code: string): Promise<Buffer> => {
+
+    return new Promise((resolve, reject) => {
+
+        const pack = tar.pack();
+        const chunks: Buffer[] = [];
+
+        pack.on("data", (chunk: unknown) => {
+            if (!Buffer.isBuffer(chunk)) {
+                reject(new Error("Invalid archive chunk"));
+                return;
+            }
+
+            chunks.push(chunk);
+        });
+
+        pack.on("end", () => {
+            resolve(Buffer.concat(chunks));
+        });
+
+        pack.on("error", reject);
+
+        pack.entry(
+            {
+                name: "main.cpp",
+                size: Buffer.byteLength(code)
+            },
+            code
+        );
+
+        pack.finalize();
+    });
+};
+
+const transferCodeToContainer = async (container: Container, code: string): Promise<void> => {
+
+    const archive = await createCodeArchive(code);
+
+    await container.putArchive(archive, {
+        path: "/workspace"
+    });
+};
+
+
+
+
+const waitForStreamEnd = (stream: NodeJS.ReadableStream): Promise<void> => {
+    return new Promise((resolve, reject) => {
+        stream.on("end", resolve);
+        stream.on("error", reject);
+    });
+};
+
+
+const compileCode = async (container: Container): Promise<CompilationResult> => {
+
+    const exec = await container.exec({
+        Cmd: ["g++", "main.cpp", "-o", "main"],
+        AttachStdout: true,
+        AttachStderr: true,
+        WorkingDir: "/workspace",
+    });
+
+    const stream = await exec.start({
+        hijack: true,
+        stdin: false
+    });
+
+    let stdoutData = "";
+    let stderrData = "";
+
+    const stdout = new Writable({
+        write(chunk, encoding, callback) {
+            stdoutData += chunk.toString();
+            callback();
+        }
+    });
+
+    const stderr = new Writable({
+        write(chunk, encoding, callback) {
+            stderrData += chunk.toString();
+            callback();
+        }
+    });
+
+    const streamEnd = waitForStreamEnd(stream);
+
+    docker.modem.demuxStream(stream, stdout, stderr);
+
+    await streamEnd;
+
+    const result = await exec.inspect();
+
+    const exitCode = result.ExitCode;
+
+    return {
+        stdout: stdoutData,
+        stderr: stderrData,
+        exitCode
+    };
+
+}
+
+const executeCode = async (container: Container, stdin?: string): Promise<ExecutionResponse> => {
+
+    const exec = await container.exec({
+        Cmd: ["./main"],
+        AttachStdout: true,
+        AttachStderr: true,
+        AttachStdin: stdin !== undefined,
+        WorkingDir: "/workspace",
+    });
+
+    const stream = await exec.start({
+        hijack: true,
+        stdin: stdin !== undefined
+    });
+
+    if (stdin !== undefined) {
+        stream.write(stdin);
+        stream.end();
+    }
+
+    let stdoutData = "";
+    let stderrData = "";
+
+    const stdout = new Writable({
+        write(chunk, encoding, callback) {
+            stdoutData += chunk.toString();
+            callback();
+        }
+    });
+
+    const stderr = new Writable({
+        write(chunk, encoding, callback) {
+            stderrData += chunk.toString();
+            callback();
+        }
+    });
+
+    const streamEnd = waitForStreamEnd(stream);
+
+    docker.modem.demuxStream(stream, stdout, stderr);
+
+    await streamEnd;
+
+    const result = await exec.inspect();
+
+    const exitCode = result.ExitCode;
+
+    return {
+        status: exitCode === 0 ? "success" : "runtime_error",
+        stdout: stdoutData,
+        stderr: stderrData,
+        exitCode,
+        executionTime: 0
+    };
+
+}
+
+
+
