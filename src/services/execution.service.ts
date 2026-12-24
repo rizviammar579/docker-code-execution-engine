@@ -2,7 +2,11 @@ import docker from "../config/docker.js";
 import type { Container } from "dockerode";
 import tar from "tar-stream";
 import { Writable } from "node:stream";
+import { performance } from "node:perf_hooks";
 import type { ExecutionRequest, ExecutionResponse, CompilationResult } from "../types/execution.types.js";
+
+
+const EXECUTION_TIMEOUT = 5000;
 
 const createExecutionContainer = async (): Promise<Container> => {
 
@@ -121,7 +125,9 @@ const compileCode = async (container: Container): Promise<CompilationResult> => 
 
 }
 
-const executeCode = async (container: Container, stdin?: string): Promise<ExecutionResponse> => {
+const runCode = async (container: Container, stdin?: string): Promise<ExecutionResponse> => {
+
+    const startTime = performance.now();
 
     const exec = await container.exec({
         Cmd: ["./main"],
@@ -162,20 +168,87 @@ const executeCode = async (container: Container, stdin?: string): Promise<Execut
 
     docker.modem.demuxStream(stream, stdout, stderr);
 
-    await streamEnd;
+
+    let timeoutId: NodeJS.Timeout | undefined;
+
+    const timeoutPromise = new Promise<"timeout">((resolve) => {
+        timeoutId = setTimeout(() => {
+            resolve("timeout");
+        }, EXECUTION_TIMEOUT);
+    });
+
+    const executionResult = await Promise.race([
+        streamEnd.then(() => "completed" as const),
+        timeoutPromise
+    ]);
+
+    if(timeoutId) {
+        clearTimeout(timeoutId);
+    }
+
+    if(executionResult === "timeout") {
+        await container.kill();
+        return {
+            status: "timeout",
+            stdout: stdoutData,
+            stderr: stderrData,
+            exitCode: null,
+            executionTime : performance.now() - startTime
+        };
+    }
+
 
     const result = await exec.inspect();
 
     const exitCode = result.ExitCode;
+
+    const executionTime = performance.now() - startTime;
 
     return {
         status: exitCode === 0 ? "success" : "runtime_error",
         stdout: stdoutData,
         stderr: stderrData,
         exitCode,
-        executionTime: 0
+        executionTime
     };
 
+}
+
+
+// main function to execute code
+
+export const executeCppCodeService = async (request: ExecutionRequest): Promise<ExecutionResponse> => {
+
+    const startTime = performance.now();
+
+    let container: Container | undefined;
+
+    try {
+
+        container = await createExecutionContainer();
+
+        await transferCodeToContainer(container, request.code);
+
+        const compilation = await compileCode(container);
+
+        if(compilation.exitCode !== 0) {
+            return {
+                status: "compilation_error",
+                stdout: compilation.stdout,
+                stderr: compilation.stderr,
+                exitCode: compilation.exitCode,
+                executionTime: performance.now() - startTime
+            };
+        }
+
+        return await runCode(container, request.stdin);
+    
+    } finally {
+        if(container) {
+            await container.remove({ force: true });
+        }
+    }
+    
 }
 
 

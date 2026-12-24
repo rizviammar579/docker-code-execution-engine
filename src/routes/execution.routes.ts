@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { executeCode } from "../controllers/execution.controller.js";
+import { executeCodeController } from "../controllers/execution.controller.js";
 
 const router = Router();
 
-router.post("/execute", executeCode);
+router.post("/execute", executeCodeController);
 
 export default router;
 

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
+import { executeCppCodeService } from "../services/execution.service.js";
 
-export const executeCode = (req: Request, res: Response) => {
+export const executeCodeController = async (req: Request, res: Response) => {
 
     const body: unknown = req.body;
 
@@ -34,7 +35,22 @@ export const executeCode = (req: Request, res: Response) => {
         });
     }
 
-    return res.status(501).json({
-        message: "Execution service not implemented yet"
-    });
+
+    try {
+        const result = await executeCppCodeService({
+            language,
+            code,
+            ...(stdin !== undefined ? { stdin } : {})
+        });
+
+        return res.status(200).json(result);
+
+    } catch (error) {
+
+        console.error("Code execution failed:", error);
+
+        return res.status(500).json({
+            error: "Internal server error"
+        });
+    }
 };

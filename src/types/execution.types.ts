@@ -1,16 +1,16 @@
 export type SupportedLanguage = "cpp";
 
-export interface ExecutionRequest {
-    language: SupportedLanguage,
-    code: string,
-    stdin?: string
-}
-
 export type ExecutionStatus =
     | "success"
     | "compilation_error"
     | "runtime_error"
     | "timeout";
+
+export interface ExecutionRequest {
+    language: SupportedLanguage,
+    code: string,
+    stdin?: string
+}
 
 export interface ExecutionResponse {
     status: ExecutionStatus,
