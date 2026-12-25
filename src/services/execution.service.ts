@@ -6,7 +6,8 @@ import { performance } from "node:perf_hooks";
 import type { ExecutionRequest, ExecutionResponse, CompilationResult } from "../types/execution.types.js";
 
 
-const EXECUTION_TIMEOUT = 5000;
+const EXECUTION_TIMEOUT = 5000; // 5 seconds
+const MAX_OUTPUT_SIZE = 1024 * 1024; // 1MB
 
 const createExecutionContainer = async (): Promise<Container> => {
 
@@ -200,19 +201,66 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
         stream.end();
     }
 
-    let stdoutData = "";
-    let stderrData = "";
+    let stdoutChunks: Buffer[] = [];
+    let stderrChunks: Buffer[] = [];
+
+    let stdoutSize = 0;
+    let stderrSize = 0;
+
+    let outputLimitExceeded = false;
+
+    let resolveOutputLimit!: () => void;
+
+    const outputLimitPromise = new Promise<"output_limit_exceeded">((resolve) => {
+        resolveOutputLimit = () => resolve("output_limit_exceeded");
+    });
+
 
     const stdout = new Writable({
         write(chunk, encoding, callback) {
-            stdoutData += chunk.toString();
+
+            const buffer = Buffer.from(chunk);
+            const remainingSize = MAX_OUTPUT_SIZE - stdoutSize;
+
+            const accepted = buffer.subarray(
+                0,
+                Math.max(0, Math.min(buffer.length, remainingSize))
+            );
+
+            stdoutChunks.push(accepted);
+            stdoutSize += accepted.length;
+
+            if (buffer.length > remainingSize) {
+                if (!outputLimitExceeded) {
+                    outputLimitExceeded = true;
+                    resolveOutputLimit();
+                }
+            }
             callback();
         }
     });
 
     const stderr = new Writable({
         write(chunk, encoding, callback) {
-            stderrData += chunk.toString();
+
+            const buffer = Buffer.from(chunk);
+            const remaining = MAX_OUTPUT_SIZE - stderrSize;
+
+            const accepted = buffer.subarray(
+                0,
+                Math.max(0, Math.min(buffer.length, remaining))
+            );
+
+            stderrChunks.push(accepted);
+            stderrSize += accepted.length;
+
+            if (buffer.length > remaining) {
+                if (!outputLimitExceeded) {
+                    outputLimitExceeded = true;
+                    resolveOutputLimit();
+                }
+            }
+
             callback();
         }
     });
@@ -232,19 +280,31 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
 
     const executionResult = await Promise.race([
         streamEnd.then(() => "completed" as const),
-        timeoutPromise
+        timeoutPromise,
+        outputLimitPromise
     ]);
 
     if (timeoutId) {
         clearTimeout(timeoutId);
     }
 
+    if (executionResult === "output_limit_exceeded") {
+        await container.kill().catch(() => undefined);
+        return {
+            status: "output_limit_exceeded",
+            stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+            stderr: Buffer.concat(stderrChunks).toString("utf8"),
+            exitCode: null,
+            executionTime: performance.now() - startTime
+        };
+    }
+
     if (executionResult === "timeout") {
-        await container.kill();
+        await container.kill().catch(() => undefined);
         return {
             status: "timeout",
-            stdout: stdoutData,
-            stderr: stderrData,
+            stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+            stderr: Buffer.concat(stderrChunks).toString("utf8"),
             exitCode: null,
             executionTime: performance.now() - startTime
         };
@@ -259,8 +319,8 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
 
     return {
         status: exitCode === 0 ? "success" : "runtime_error",
-        stdout: stdoutData,
-        stderr: stderrData,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
         exitCode,
         executionTime
     };

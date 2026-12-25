@@ -4,7 +4,8 @@ export type ExecutionStatus =
     | "success"
     | "compilation_error"
     | "runtime_error"
-    | "timeout";
+    | "timeout"
+    | "output_limit_exceeded";
 
 export interface ExecutionRequest {
     language: SupportedLanguage,
