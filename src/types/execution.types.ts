@@ -5,7 +5,10 @@ export type ExecutionStatus =
     | "compilation_error"
     | "runtime_error"
     | "timeout"
+    | "compilation_timeout"
     | "output_limit_exceeded";
+
+export type CompilationStatus = "success" | "compilation_error" | "compilation_timeout";
 
 export interface ExecutionRequest {
     language: SupportedLanguage,
@@ -22,6 +25,7 @@ export interface ExecutionResponse {
 }
 
 export interface CompilationResult {
+    status: CompilationStatus;
     stdout: string;
     stderr: string;
     exitCode: number | null;

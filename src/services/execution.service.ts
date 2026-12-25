@@ -7,6 +7,7 @@ import type { ExecutionRequest, ExecutionResponse, CompilationResult } from "../
 
 
 const EXECUTION_TIMEOUT = 5000; // 5 seconds
+const COMPILATION_TIMEOUT = 10000; // 10 seconds
 const MAX_OUTPUT_SIZE = 1024 * 1024; // 1MB
 
 const createExecutionContainer = async (): Promise<Container> => {
@@ -165,13 +166,41 @@ const compileCode = async (container: Container): Promise<CompilationResult> => 
 
     docker.modem.demuxStream(stream, stdout, stderr);
 
-    await streamEnd;
+
+    let timeoutId: NodeJS.Timeout | undefined;
+
+    const compilationTimeoutPromise = new Promise<"compilation_timeout">((resolve) => {
+        timeoutId = setTimeout(() => {
+            resolve("compilation_timeout");
+        }, COMPILATION_TIMEOUT);
+    });
+
+    const executionResult = await Promise.race([
+        streamEnd.then(() => "compiled_successfully" as const),
+        compilationTimeoutPromise
+    ]);
+
+    if (timeoutId) {
+        clearTimeout(timeoutId);
+    }
+
+    if (executionResult === "compilation_timeout") {
+        await container.kill().catch(() => undefined);
+        return {
+            status: "compilation_timeout",
+            stdout: stdoutData,
+            stderr: stderrData + "\nCompilation timed out.",
+            exitCode: null
+        };
+    }
+
 
     const result = await exec.inspect();
 
     const exitCode = result.ExitCode;
 
     return {
+        status: exitCode === 0 ? "success" : "compilation_error",
         stdout: stdoutData,
         stderr: stderrData,
         exitCode
@@ -342,14 +371,14 @@ export const executeCppCodeService = async (request: ExecutionRequest): Promise<
 
         await transferCodeToContainer(container, request.code);
 
-        const compilation = await compileCode(container);
+        const compilationResult = await compileCode(container);
 
-        if (compilation.exitCode !== 0) {
+        if (compilationResult.status !== "success") {
             return {
-                status: "compilation_error",
-                stdout: compilation.stdout,
-                stderr: compilation.stderr,
-                exitCode: compilation.exitCode,
+                status: compilationResult.status,
+                stdout: compilationResult.stdout,
+                stderr: compilationResult.stderr,
+                exitCode: compilationResult.exitCode,
                 executionTime: performance.now() - startTime
             };
         }
