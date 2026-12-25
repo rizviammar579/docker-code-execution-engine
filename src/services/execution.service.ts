@@ -13,7 +13,20 @@ const createExecutionContainer = async (): Promise<Container> => {
     const container: Container = await docker.createContainer({
         Image: "cpp-execution-env:1.0",
         Cmd: ["sleep", "infinity"],
-        WorkingDir: "/workspace"
+        WorkingDir: "/workspace",
+        HostConfig: {
+            Memory: 512 * 1024 * 1024, // 512MB
+            PidsLimit: 64,
+            NanoCpus: 1_000_000_000, // 1 CPU
+            NetworkMode: "none",
+            CapDrop: ["ALL"],
+            SecurityOpt: ["no-new-privileges:true"],
+            ReadonlyRootfs: true,
+            Tmpfs: {
+                "/workspace": "rw,exec,nosuid,size=128m,uid=1000,gid=1000",
+                "/tmp": "rw,nosuid,size=64m,uid=1000,gid=1000"
+            }
+        }
     });
 
     await container.start();
@@ -60,9 +73,49 @@ const transferCodeToContainer = async (container: Container, code: string): Prom
 
     const archive = await createCodeArchive(code);
 
-    await container.putArchive(archive, {
-        path: "/workspace"
+    const exec = await container.exec({
+        Cmd: ["tar", "-xf", "-", "-C", "/workspace"],
+        AttachStdin: true,
+        AttachStdout: true,
+        AttachStderr: true,
     });
+
+    const stream = await exec.start({
+        hijack: true,
+        stdin: true
+    });
+
+    let stderrData = "";
+
+    const stdout = new Writable({
+        write(chunk, encoding, callback) {
+            callback();
+        }
+    });
+
+    const stderr = new Writable({
+        write(chunk, encoding, callback) {
+            stderrData += chunk.toString();
+            callback();
+        }
+    });
+
+    const streamEnd = waitForStreamEnd(stream);
+
+    docker.modem.demuxStream(stream, stdout, stderr);
+
+    stream.end(archive);
+
+    await streamEnd;
+
+    const result = await exec.inspect();
+
+    if (result.ExitCode !== 0) {
+        throw new Error(
+            `Code archive extraction failed: ${stderrData}`
+        );
+    }
+
 };
 
 
@@ -182,18 +235,18 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
         timeoutPromise
     ]);
 
-    if(timeoutId) {
+    if (timeoutId) {
         clearTimeout(timeoutId);
     }
 
-    if(executionResult === "timeout") {
+    if (executionResult === "timeout") {
         await container.kill();
         return {
             status: "timeout",
             stdout: stdoutData,
             stderr: stderrData,
             exitCode: null,
-            executionTime : performance.now() - startTime
+            executionTime: performance.now() - startTime
         };
     }
 
@@ -231,7 +284,7 @@ export const executeCppCodeService = async (request: ExecutionRequest): Promise<
 
         const compilation = await compileCode(container);
 
-        if(compilation.exitCode !== 0) {
+        if (compilation.exitCode !== 0) {
             return {
                 status: "compilation_error",
                 stdout: compilation.stdout,
@@ -242,13 +295,13 @@ export const executeCppCodeService = async (request: ExecutionRequest): Promise<
         }
 
         return await runCode(container, request.stdin);
-    
+
     } finally {
-        if(container) {
+        if (container) {
             await container.remove({ force: true });
         }
     }
-    
+
 }
 
 
