@@ -1,10 +1,10 @@
 # Docker C++ Execution Engine --- Functional Tests
 
-**Test date:** 24 December 2026\
+**Test date:** 26 December 2026\
 **Endpoint:** `POST http://localhost:3000/api/execute`\
 **Content-Type:** `application/json`
 
-All seven functional tests passed.
+All ten functional tests passed.
 
 ------------------------------------------------------------------------
 
@@ -435,10 +435,112 @@ int main() {
 
 ------------------------------------------------------------------------
 
+## Test 8 --- Stdout output limit
+
+### Request
+
+``` json
+{
+  "language": "cpp",
+  "code": "#include <iostream>\nusing namespace std;\nint main() {\n    while (true) {\n        cout << \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" << endl;\n    }\n    return 0;\n}"
+}
+```
+
+### Actual response
+
+``` json
+{
+  "status": "output_limit_exceeded",
+  "stdout": "[Truncated: approximately 1 MB of repeated A characters]",
+  "stderr": "",
+  "exitCode": null,
+  "executionTime": 877.3082799999975
+}
+```
+
+**Result: PASS**
+
+-   The program continuously generated standard output.
+-   The configured 1 MB stdout limit was reached.
+-   Execution was terminated after the output limit was exceeded.
+-   The API returned `output_limit_exceeded`.
+-   Stderr remained empty.
+
+------------------------------------------------------------------------
+
+## Test 9 --- Stderr output limit
+
+### Request
+
+``` json
+{
+  "language": "cpp",
+  "code": "#include <iostream>\nusing namespace std;\nint main() {\n    while (true) {\n        cerr << \"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\" << endl;\n    }\n    return 0;\n}"
+}
+```
+
+### Actual response
+
+``` json
+{
+  "status": "output_limit_exceeded",
+  "stdout": "",
+  "stderr": "[Truncated: approximately 1 MB of repeated B characters]",
+  "exitCode": null,
+  "executionTime": 1093.8884090000065
+}
+```
+
+**Result: PASS**
+
+-   The program continuously generated standard error output.
+-   The configured 1 MB stderr limit was reached.
+-   Execution was terminated after the output limit was exceeded.
+-   The API returned `output_limit_exceeded`.
+-   Stdout remained empty.
+
+------------------------------------------------------------------------
+
+## Test 10 --- Compilation timeout
+
+### Request
+
+``` json
+{
+  "language": "cpp",
+  "code": "#include <iostream>\nusing namespace std;\nint main() { cout << \"Hello World\"; }"
+}
+```
+
+**Configuration:** `COMPILATION_TIMEOUT = 100 ms` ( for test purpose only, originally 10s ).
+
+### Actual response
+
+``` json
+{
+    "status": "compilation_timeout",
+    "stdout": "",
+    "stderr": "\nCompilation timed out.",
+    "exitCode": null,
+    "executionTime": 1003.6224260000004
+}
+```
+
+**Result: PASS**
+
+-   The compilation timeout condition was triggered.
+-   The API returned `compilation_timeout`.
+-   The compiler execution was interrupted.
+-   Exit code was `null`.
+-   The measured duration was approximately 1.00 seconds.
+
+
+------------------------------------------------------------------------
+
 ## Summary
 
 | # | Test case | Expected behavior | Result |
-|---|---|---|---|
+|---:|---|---|:---:|
 | 1 | Basic execution | Print `Hello World` | PASS |
 | 2 | Stdin input | Read `10 20`, print `30` | PASS |
 | 3 | Compilation error | Return compiler diagnostics | PASS |
@@ -446,10 +548,13 @@ int main() {
 | 5 | Execution timeout | Terminate an infinite loop | PASS |
 | 6 | Empty stdin | Handle empty input successfully | PASS |
 | 7 | Large C++ data structure (BST) | Compile and execute complex BST operations | PASS |
+| 8 | Stdout output limit | Stop execution after 1 MB stdout | PASS |
+| 9 | Stderr output limit | Stop execution after 1 MB stderr | PASS |
+| 10 | Compilation timeout | Terminate compilation after the configured timeout | PASS |          
 
 ------------------------------------------------------------------------
 
-**Overall: 7/7 functional tests passed.**
+**Overall: 10/10 functional tests passed.**
 
 ------------------------------------------------------------------------
 

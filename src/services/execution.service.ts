@@ -31,9 +31,29 @@ const createExecutionContainer = async (): Promise<Container> => {
         }
     });
 
-    await container.start();
+    try{
 
+    await container.start();
     return container;
+
+    }catch(error){
+        await container.remove({ force: true }).catch(() => undefined);
+        throw error;
+    }
+}
+
+const killContainer = async (container: Container): Promise<void> => {
+    try {
+        await container.kill();
+    } catch (error) {
+        const dockerError = error as { statusCode?: number };
+        
+        if (dockerError.statusCode === 409) {
+            return;
+        }
+
+        throw error;
+    }
 }
 
 
@@ -125,8 +145,32 @@ const transferCodeToContainer = async (container: Container, code: string): Prom
 
 const waitForStreamEnd = (stream: NodeJS.ReadableStream): Promise<void> => {
     return new Promise((resolve, reject) => {
-        stream.on("end", resolve);
-        stream.on("error", reject);
+
+        const cleanup = () => {
+            stream.removeListener("end", onEnd);
+            stream.removeListener("error", onError);
+            stream.removeListener("close", onClose);
+        };
+
+        const onEnd = () => {
+            cleanup();
+            resolve();
+        }
+
+        const onError = (error: Error) => {
+            cleanup();
+            reject(error);
+        }
+
+        const onClose = () => {
+            cleanup();
+            reject(new Error("Docker stream closed before ending"));
+        }
+
+        stream.on("end", onEnd);
+        stream.on("error", onError);
+        stream.on("close", onClose);
+
     });
 };
 
@@ -169,23 +213,44 @@ const compileCode = async (container: Container): Promise<CompilationResult> => 
 
     let timeoutId: NodeJS.Timeout | undefined;
 
+    const writableError = new Promise<never>((_, reject) => {
+        stdout.on("error", reject);
+        stderr.on("error", reject);
+    });
+
     const compilationTimeoutPromise = new Promise<"compilation_timeout">((resolve) => {
         timeoutId = setTimeout(() => {
             resolve("compilation_timeout");
         }, COMPILATION_TIMEOUT);
     });
 
-    const executionResult = await Promise.race([
-        streamEnd.then(() => "compiled_successfully" as const),
-        compilationTimeoutPromise
-    ]);
+    let executionResult: "compiled_successfully" | "compilation_timeout";
 
-    if (timeoutId) {
-        clearTimeout(timeoutId);
+    try {
+
+        executionResult = await Promise.race([
+            streamEnd.then(() => "compiled_successfully" as const),
+            compilationTimeoutPromise,
+            writableError
+        ]);
+
+    } catch (error) {
+
+        await killContainer(container).catch(() => undefined);
+        throw error;
+
+    } finally {
+
+        if (timeoutId) {
+            clearTimeout(timeoutId);
+        }
     }
 
+
     if (executionResult === "compilation_timeout") {
-        await container.kill().catch(() => undefined);
+        await killContainer(container).catch(() => undefined);
+        await streamEnd.catch(() => undefined); // Ensure the stream is fully consumed
+
         return {
             status: "compilation_timeout",
             stdout: stdoutData,
@@ -243,6 +308,7 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
     const outputLimitPromise = new Promise<"output_limit_exceeded">((resolve) => {
         resolveOutputLimit = () => resolve("output_limit_exceeded");
     });
+
 
 
     const stdout = new Writable({
@@ -307,18 +373,39 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
         }, EXECUTION_TIMEOUT);
     });
 
-    const executionResult = await Promise.race([
-        streamEnd.then(() => "completed" as const),
-        timeoutPromise,
-        outputLimitPromise
-    ]);
+    const writableError = new Promise<never>((_, reject) => {
+        stdout.on("error", reject);
+        stderr.on("error", reject);
+    });
 
-    if (timeoutId) {
-        clearTimeout(timeoutId);
+    let executionResult: "completed" | "timeout" | "output_limit_exceeded";
+
+    try {
+
+        executionResult = await Promise.race([
+            streamEnd.then(() => "completed" as const),
+            timeoutPromise,
+            outputLimitPromise,
+            writableError
+        ]);
+
+    } catch (error) {
+
+        await killContainer(container).catch(() => undefined);
+        throw error;
+
+    } finally {
+
+        if (timeoutId) {
+            clearTimeout(timeoutId);
+        }
+
     }
 
     if (executionResult === "output_limit_exceeded") {
-        await container.kill().catch(() => undefined);
+        await killContainer(container).catch(() => undefined);
+        await streamEnd.catch(() => undefined); // Ensure the stream is fully consumed
+
         return {
             status: "output_limit_exceeded",
             stdout: Buffer.concat(stdoutChunks).toString("utf8"),
@@ -329,7 +416,9 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
     }
 
     if (executionResult === "timeout") {
-        await container.kill().catch(() => undefined);
+        await killContainer(container).catch(() => undefined);
+        await streamEnd.catch(() => undefined); // Ensure the stream is fully consumed
+
         return {
             status: "timeout",
             stdout: Buffer.concat(stdoutChunks).toString("utf8"),
