@@ -19,7 +19,7 @@ export const executeCodeController = async (req: Request, res: Response) => {
 
     if (language !== "cpp") {
         return res.status(400).json({
-            error: "Unsupported language"
+            error: "Unsupported language or no language specified. Only 'cpp' is supported."
         });
     }
 
@@ -28,6 +28,13 @@ export const executeCodeController = async (req: Request, res: Response) => {
             error: "Code must be a non-empty string"
         });
     }
+
+    if(Buffer.byteLength(code, "utf8") > 100 * 1024) {
+        return res.status(400).json({
+            error: "Code size exceeds the maximum limit of 100KB"
+        });
+    }
+
 
     if (stdin !== undefined && typeof stdin !== "string") {
         return res.status(400).json({

@@ -4,7 +4,7 @@ import executionRoutes from "./routes/execution.routes.js";
 const app = express();
 const PORT: number = 3000;
 
-app.use(express.json());
+app.use(express.json({limit: "110kb"})); // Set limit to 110KB to accommodate 100KB max code size and additional data
 
 app.use("/api", executionRoutes);
 

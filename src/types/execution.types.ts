@@ -8,7 +8,7 @@ export type ExecutionStatus =
     | "compilation_timeout"
     | "output_limit_exceeded";
 
-export type CompilationStatus = "success" | "compilation_error" | "compilation_timeout";
+export type CompilationStatus = "success" | "compilation_error" | "compilation_timeout" | "output_limit_exceeded";
 
 export interface ExecutionRequest {
     language: SupportedLanguage,
