@@ -193,7 +193,7 @@ const waitForStreamCleanup = async (streamEnd: Promise<void>): Promise<void> => 
 }
 
 
-const compileCode = async (container: Container): Promise<CompilationResult> => {
+const compileCode = async (container: Container, compilationTimeoutMs = COMPILATION_TIMEOUT): Promise<CompilationResult> => {
 
     const exec = await container.exec({
         Cmd: ["g++", "main.cpp", "-o", "main"],
@@ -287,7 +287,7 @@ const compileCode = async (container: Container): Promise<CompilationResult> => 
     const compilationTimeoutPromise = new Promise<"compilation_timeout">((resolve) => {
         timeoutId = setTimeout(() => {
             resolve("compilation_timeout");
-        }, COMPILATION_TIMEOUT);
+        }, compilationTimeoutMs);
     });
 
     let executionResult: "compiled_successfully" | "compilation_timeout" | "output_limit_exceeded";
@@ -526,7 +526,7 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
 
 // main function to execute code
 
-export const executeCppCodeService = async (request: ExecutionRequest): Promise<ExecutionResponse> => {
+export const executeCppCodeService = async (request: ExecutionRequest, compilationTimeoutMs = COMPILATION_TIMEOUT): Promise<ExecutionResponse> => {
 
     const startTime = performance.now();
 
@@ -540,7 +540,7 @@ export const executeCppCodeService = async (request: ExecutionRequest): Promise<
 
         await transferCodeToContainer(container, request.code);
 
-        const compilationResult = await compileCode(container);
+        const compilationResult = await compileCode(container, compilationTimeoutMs);
 
         if (compilationResult.status !== "success") {
             return {
