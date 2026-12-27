@@ -17,9 +17,7 @@ export const rateLimiter = (
         return;
     }
 
-    const allowed = isRequestAllowed(ip);
-
-    if (!allowed) {
+    if (!isRequestAllowed(ip)) {
         res.status(429).json({
             status: "error",
             message: "Too many requests. Please try again later."

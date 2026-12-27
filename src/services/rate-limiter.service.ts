@@ -1,13 +1,13 @@
 interface TokenBucket {
     tokens: number,
-    lastRefillTime: number
+    lastAccessTime: number
 }
 
 const BUCKET_CAPACITY = 5;
 
 const tokenBuckets = new Map<string, TokenBucket>();
 
-const getTockenBucket = (ip:string): TokenBucket => {
+const getTokenBucket = (ip:string): TokenBucket => {
 
     const existingBucket = tokenBuckets.get(ip);
 
@@ -15,7 +15,7 @@ const getTockenBucket = (ip:string): TokenBucket => {
 
     const newBucket: TokenBucket = {
         tokens: BUCKET_CAPACITY,
-        lastRefillTime: Date.now()
+        lastAccessTime: Date.now()
     }
 
     tokenBuckets.set(ip, newBucket);
@@ -29,7 +29,7 @@ const REFILL_RATE = 1 // 1 token per second
 const refillTokens = (bucket: TokenBucket): void => {
     const currentTime = Date.now();
 
-    const elapsedTime = (currentTime - bucket.lastRefillTime) / 1000;
+    const elapsedTime = (currentTime - bucket.lastAccessTime) / 1000;
 
     const tokensToAdd = elapsedTime * REFILL_RATE;
 
@@ -38,7 +38,7 @@ const refillTokens = (bucket: TokenBucket): void => {
         bucket.tokens + tokensToAdd
     )
 
-    bucket.lastRefillTime = currentTime;
+    bucket.lastAccessTime = currentTime;
 
 }
 
@@ -54,7 +54,7 @@ const consumeToken = (bucket: TokenBucket): boolean => {
 
 export const isRequestAllowed = (ip: string): boolean => {
 
-    const bucket = getTockenBucket(ip);
+    const bucket = getTokenBucket(ip);
 
     refillTokens(bucket);
 
@@ -69,7 +69,7 @@ export const cleanupStaleBuckets = (): void => {
     const currentTime = Date.now();
 
     for(const [ip, bucket] of tokenBuckets){
-        const inactiveTime = currentTime - bucket.lastRefillTime;
+        const inactiveTime = currentTime - bucket.lastAccessTime;
 
         if(inactiveTime > BUCKET_INACTIVITY_LIMIT){
             tokenBuckets.delete(ip);
