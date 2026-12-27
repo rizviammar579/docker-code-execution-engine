@@ -171,18 +171,14 @@ npm install
 Build one image for each language. Replace the placeholders with the matching Dockerfile path and build context:
 
 ```bash
-docker build -t <IMAGE_TAG> -f <DOCKERFILE_PATH> .
+docker build -t cpp-execution-env:1.0 -f ./docker/cpp/Dockerfile .
+docker build -t c-execution-env:1.0 -f ./docker/c/Dockerfile .
+docker build -t python-execution-env:1.0 -f ./docker/python/Dockerfile .
+docker build -t java-execution-env:1.0 -f ./docker/java/Dockerfile .
+docker build -t javascript-execution-env:1.0 -f ./docker/javascript/Dockerfile .
 ```
 
-<br>
 
-| `<IMAGE_TAG>` | `<DOCKERFILE_PATH>` |
-|---|---|
-| `cpp-execution-env:1.0` | `./docker/cpp/Dockerfile` |
-| `c-execution-env:1.0` | `./docker/c/Dockerfile` |
-| `python-execution-env:1.0` | `./docker/python/Dockerfile` |
-| `java-execution-env:1.0` | `./docker/java/Dockerfile` |
-| `javascript-execution-env:1.0` | `./docker/javascript/Dockerfile` |
 
 <br>
 
@@ -419,7 +415,7 @@ npm run test:languages     # language tests
 | `execution.test.ts` | Health, C++ execution, stdin and empty stdin, compilation and runtime errors, both timeouts, larger programs, output limits |
 | `languages.test.ts` | Execution and stdin for all five languages |
 | `rate-limiter.test.ts` | Initial capacity, independent IPs, refill, stale cleanup |
-| `rate-limiter.middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
+| `rate-limiter-middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
 
 <br>
 
