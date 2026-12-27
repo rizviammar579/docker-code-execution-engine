@@ -7,7 +7,9 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:functional": "vitest run test/execution.test.ts",
+    "test:languages": "vitest run test/languages.test.ts"
   },
   "type": "module",
   "keywords": [],

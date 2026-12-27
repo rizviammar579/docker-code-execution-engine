@@ -1,9 +1,7 @@
 FROM eclipse-temurin:21-jdk
 
-RUN useradd -m -u 1001 -s /bin/bash javauser
-
 WORKDIR /workspace
 
-RUN chown javauser:javauser /workspace
+RUN chown 1000:1000 /workspace
 
-USER javauser
+USER 1000:1000

@@ -3,7 +3,8 @@ import type { Container } from "dockerode";
 import tar from "tar-stream";
 import { Writable } from "node:stream";
 import { performance } from "node:perf_hooks";
-import type { ExecutionRequest, ExecutionResponse, CompilationResult } from "../types/execution.types.js";
+import type { ExecutionRequest, ExecutionResponse, CompilationResult, SupportedLanguage } from "../types/execution.types.js";
+import { languages } from "../config/languages.config.js";
 
 
 const EXECUTION_TIMEOUT = 5000; // 5 seconds
@@ -11,10 +12,10 @@ const COMPILATION_TIMEOUT = 10000; // 10 seconds
 const MAX_OUTPUT_SIZE = 1024 * 1024; // 1MB
 const MAX_COMPILATION_OUTPUT_SIZE = 1024 * 1024; // 1MB
 
-const createExecutionContainer = async (): Promise<Container> => {
+const createExecutionContainer = async (language: SupportedLanguage): Promise<Container> => {
 
     const container: Container = await docker.createContainer({
-        Image: "cpp-execution-env:1.0",
+        Image: languages[language].image,
         Cmd: ["sleep", "infinity"],
         WorkingDir: "/workspace",
         HostConfig: {
@@ -58,7 +59,7 @@ const killContainer = async (container: Container): Promise<void> => {
 }
 
 
-const createCodeArchive = (code: string): Promise<Buffer> => {
+const createCodeArchive = (code: string, filename: string): Promise<Buffer> => {
 
     return new Promise((resolve, reject) => {
 
@@ -82,7 +83,7 @@ const createCodeArchive = (code: string): Promise<Buffer> => {
 
         pack.entry(
             {
-                name: "main.cpp",
+                name: filename,
                 size: Buffer.byteLength(code)
             },
             code
@@ -92,9 +93,9 @@ const createCodeArchive = (code: string): Promise<Buffer> => {
     });
 };
 
-const transferCodeToContainer = async (container: Container, code: string): Promise<void> => {
+const transferCodeToContainer = async (container: Container, code: string, filename: string): Promise<void> => {
 
-    const archive = await createCodeArchive(code);
+    const archive = await createCodeArchive(code, filename);
 
     const exec = await container.exec({
         Cmd: ["tar", "-xf", "-", "-C", "/workspace"],
@@ -193,10 +194,10 @@ const waitForStreamCleanup = async (streamEnd: Promise<void>): Promise<void> => 
 }
 
 
-const compileCode = async (container: Container, compilationTimeoutMs = COMPILATION_TIMEOUT): Promise<CompilationResult> => {
+const compileCode = async (container: Container, command: string[], compilationTimeoutMs = COMPILATION_TIMEOUT): Promise<CompilationResult> => {
 
     const exec = await container.exec({
-        Cmd: ["g++", "main.cpp", "-o", "main"],
+        Cmd: command,
         AttachStdout: true,
         AttachStderr: true,
         WorkingDir: "/workspace",
@@ -351,12 +352,12 @@ const compileCode = async (container: Container, compilationTimeoutMs = COMPILAT
 
 }
 
-const runCode = async (container: Container, stdin?: string): Promise<ExecutionResponse> => {
+const runCode = async (container: Container, command: string[], stdin?: string): Promise<ExecutionResponse> => {
 
     const startTime = performance.now();
 
     const exec = await container.exec({
-        Cmd: ["./main"],
+        Cmd: command,
         AttachStdout: true,
         AttachStderr: true,
         AttachStdin: stdin !== undefined,
@@ -526,7 +527,7 @@ const runCode = async (container: Container, stdin?: string): Promise<ExecutionR
 
 // main function to execute code
 
-export const executeCppCodeService = async (request: ExecutionRequest, compilationTimeoutMs = COMPILATION_TIMEOUT): Promise<ExecutionResponse> => {
+export const executeCodeService = async (request: ExecutionRequest, compilationTimeoutMs = COMPILATION_TIMEOUT): Promise<ExecutionResponse> => {
 
     const startTime = performance.now();
 
@@ -536,23 +537,29 @@ export const executeCppCodeService = async (request: ExecutionRequest, compilati
 
     try {
 
-        container = await createExecutionContainer();
+        container = await createExecutionContainer(request.language);
 
-        await transferCodeToContainer(container, request.code);
+        await transferCodeToContainer(container, request.code, languages[request.language].filename);
 
-        const compilationResult = await compileCode(container, compilationTimeoutMs);
+        const compileCommand = languages[request.language].compileCommand;
 
-        if (compilationResult.status !== "success") {
-            return {
-                status: compilationResult.status,
-                stdout: compilationResult.stdout,
-                stderr: compilationResult.stderr,
-                exitCode: compilationResult.exitCode,
-                executionTime: performance.now() - startTime
-            };
+        if (compileCommand) {
+
+            const compilationResult = await compileCode(container, compileCommand, compilationTimeoutMs);
+
+            if (compilationResult.status !== "success") {
+                return {
+                    status: compilationResult.status,
+                    stdout: compilationResult.stdout,
+                    stderr: compilationResult.stderr,
+                    exitCode: compilationResult.exitCode,
+                    executionTime: performance.now() - startTime
+                };
+            }
+
         }
 
-        return await runCode(container, request.stdin);
+        return await runCode(container, languages[request.language].runCommand, request.stdin);
 
     } catch (error) {
         executionFailed = true;

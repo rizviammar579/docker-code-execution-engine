@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
-import { executeCppCodeService } from "../services/execution.service.js";
+import { executeCodeService } from "../services/execution.service.js";
+import { languages } from "../config/languages.config.js";
+import type { SupportedLanguage } from "../types/execution.types.js";
 
 export const executeCodeController = async (req: Request, res: Response) => {
 
@@ -17,9 +19,11 @@ export const executeCodeController = async (req: Request, res: Response) => {
 
     const { language, code, stdin } = body as Record<string, unknown>;
 
-    if (language !== "cpp") {
+    if (typeof language !== "string" ||
+        !(language in languages)
+    ) {
         return res.status(400).json({
-            error: "Unsupported language or no language specified. Only 'cpp' is supported."
+            error: "Unsupported language or no language specified"
         });
     }
 
@@ -42,10 +46,11 @@ export const executeCodeController = async (req: Request, res: Response) => {
         });
     }
 
+    const supportedLanguage = language as SupportedLanguage;
 
     try {
-        const result = await executeCppCodeService({
-            language,
+        const result = await executeCodeService({
+            language: supportedLanguage,
             code,
             ...(stdin !== undefined ? { stdin } : {})
         });

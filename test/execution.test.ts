@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
 import app from "../src/app.js";
-import { executeCppCodeService } from "../src/services/execution.service.js";
+import { executeCodeService } from "../src/services/execution.service.js";
 
 describe("Docker Code Execution Engine", () => {
 
@@ -224,7 +224,7 @@ describe("Docker Code Execution Engine", () => {
 });
 
 it("11. should return compilation timeout when compilation exceeds the configured timeout", async () => {
-    const result = await executeCppCodeService(
+    const result = await executeCodeService(
         {
             language: "cpp",
             code: '#include <iostream>\nint main() { std::cout << "Hello"; }'

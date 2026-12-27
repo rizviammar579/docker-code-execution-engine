@@ -1,4 +1,9 @@
-export type SupportedLanguage = "cpp";
+export type SupportedLanguage =
+    | "cpp"
+    | "c"
+    | "python"
+    | "java"
+    | "javascript";
 
 export type ExecutionStatus =
     | "success"
