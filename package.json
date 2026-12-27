@@ -9,7 +9,9 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "test:functional": "vitest run test/execution.test.ts",
-    "test:languages": "vitest run test/languages.test.ts"
+    "test:languages": "vitest run test/languages.test.ts",
+    "test:rate-limiter": "vitest run test/rate-limiter.test.ts",
+    "test:middleware/rate-limiter": "vitest run test/rate-limiter-middleware.test.ts"
   },
   "type": "module",
   "keywords": [],
