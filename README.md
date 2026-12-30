@@ -287,6 +287,28 @@ curl -X POST http://localhost:3000/api/execute \
 
 <br>
 
+### Example Response
+
+A successful code execution returns a JSON response similar to:
+
+```json
+{
+  "status": "success",
+  "stdout": "Hello World\n",
+  "stderr": "",
+  "exitCode": 0,
+  "executionTime": 12
+}
+```
+
+- `status`: Execution status.
+- `stdout`: Standard output produced by the program.
+- `stderr`: Standard error output.
+- `exitCode`: Process exit code (`0` indicates success).
+- `executionTime`: Execution duration in milliseconds.
+
+<br>
+
 ### Execution statuses
 
 
