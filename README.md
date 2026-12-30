@@ -159,8 +159,8 @@ Container removal happens in a `finally` block, so cleanup is attempted even whe
 ### 1. Clone and install
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
-cd <YOUR_PROJECT_FOLDER>
+git clone https://github.com/rizviammar579/docker-code-execution-engine
+cd docker-code-execution-engine
 npm install
 ```
 
