@@ -258,6 +258,14 @@ npm run test:middleware/rate-limiter
 
 <br>
 
+Run authentication middleware tests:
+
+```bash
+npm run test:middleware/auth
+```
+
+<br>
+
 ## Troubleshooting
 
 <br>
