@@ -1,3 +1,5 @@
+
+
 # Setup Guide
 
 Run all commands from the project root.
@@ -26,10 +28,7 @@ docker info
 
 ## 1. Install Dependencies
 
-
-
 Install the project dependencies:
-
 
 ```bash
 npm install
@@ -79,7 +78,29 @@ You should find these five images:
 
 <br>
 
-## 3. Start the Server
+## 3. Configure API Authentication
+
+The execution endpoint requires an API key for authentication.
+
+Set the `API_KEY` environment variable before starting the server.
+
+**Linux/macOS:**
+
+```bash
+export API_KEY="your-secret-api-key"
+```
+
+**Windows PowerShell:**
+
+```powershell
+$env:API_KEY = "your-secret-api-key"
+```
+
+Use a strong, randomly generated API key and keep it private. Do not commit the key to version control.
+
+<br>
+
+## 4. Start the Server
 
 ### Development
 
@@ -109,7 +130,7 @@ The server listens on port `3000`.
 
 <br>
 
-## 4. Verify the Installation
+## 5. Verify the Installation
 
 <br>
 
@@ -139,18 +160,17 @@ Send a request to execute a Python program:
 ```bash
 curl -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: your-secret-api-key" \
   -d '{"language":"python","code":"print(\"Hello World\")"}'
 ```
 
-This verifies that the API can accept a request and execute code using the Python Docker image.
+This verifies that the API can authenticate a request and execute code using the Python Docker image.
 
 For request fields, supported languages and response details, see the [API Reference](API.md).
 
-
 <br>
 
-
-## 5. Run Tests
+## 6. Run Tests
 
 Make sure Docker is running and all five execution images have been built before running the tests.
 
@@ -173,23 +193,6 @@ npm run test:languages
 
 <br>
 
-Run rate limiter service tests:
-
-```bash
-npm run test:rate-limiter
-```
-
-<br>
-
-Run rate limiter middleware tests:
-
-```bash
-npm run test:middleware/rate-limiter
-```
-
-<br>
-
-
 ## Troubleshooting
 
 <br>
@@ -200,9 +203,10 @@ npm run test:middleware/rate-limiter
 | Permission denied on Docker socket | Ensure your user has permission to access the Docker daemon. |
 | Docker image not found | Rebuild the required image and verify its tag using `docker image ls`. |
 | Port 3000 already in use | Stop the process currently using port 3000. |
-| Requests return HTTP 429 | The rate limit has been exceeded. Wait for tokens to refill. |
+| HTTP 401 Unauthorized | Check that the `x-api-key` header contains the correct API key and that `API_KEY` is configured on the server. |
 | Code execution fails | Check that the required language image exists and Docker is running. |
 
 <br>
 
 **Note:** Access to the Docker group on Linux grants root-level privileges. Only grant this permission to trusted users.
+

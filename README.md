@@ -41,7 +41,7 @@ It is built for **single-user** use and runs as a single server process.
 | ⏱️ | **Time limits** | Separate compilation and execution timeouts |
 | 📏 | **Size limits** | Caps on source code, request body and output |
 | ⌨️ | **Stdin** | Optional program input |
-| 🪣 | **Rate limiting** | Per-IP token bucket |
+| 🔑 | **API-key authentication** | Protects the execution endpoint with a shared API key |
 | 🧪 | **Automated tests** | Vitest and Supertest |
 
 <br>
@@ -92,8 +92,8 @@ Each language has its own image:
 ```mermaid
 flowchart LR
     Client(["👤 Client"]) --> Routes["Routes"]
-    Routes --> Limiter["Rate limiter<br/>middleware"]
-    Limiter --> Controller["Controller"]
+    Routes --> Auth["API-key authentication<br/>middleware"]
+    Auth --> Controller["Controller"]
     Controller --> Service["executeCodeService"]
     Config[("Language<br/>configuration")] --> Service
     Service --> Utils["Docker utilities"]
@@ -106,7 +106,7 @@ flowchart LR
 | Layer | Responsibility |
 |---|---|
 | Routes | Receive HTTP requests |
-| Rate limiter middleware | Decides whether the client may make another request |
+| Authentication middleware | Verifies the API key before allowing access to the execution endpoint |
 | Controller | Validates the request |
 | Execution service | Manages the execution lifecycle through `executeCodeService` |
 | Language configuration | Supplies image, filename, compile command and run command |
@@ -121,24 +121,25 @@ flowchart LR
 ```mermaid
 flowchart TD
     A(["Client request"]) --> B["Express route"]
-    B --> C{"Token available?"}
-    C -- No --> R(["HTTP 429"])
-    C -- Yes --> D{"Request valid?"}
-    D -- No --> V(["Validation error response"])
-    D -- Yes --> E["Execution service"]
-    E --> F["Load language configuration"]
-    F --> G["Create Docker container"]
-    G --> H["Create source archive"]
-    H --> I["Transfer source into container"]
-    I --> J{"Compile command configured?"}
-    J -- "Yes: C++, C, Java" --> K["Compile"]
-    J -- "No: Python, JavaScript" --> M["Execute code"]
-    K --> L{"Compiled successfully?"}
-    L -- Yes --> M
-    L -- No --> N["Capture result"]
-    M --> N["Capture stdout, stderr,<br/>exit code and execution time"]
-    N --> O["Remove container"]
-    O --> P(["HTTP response"])
+    B --> C["API-key authentication"]
+    C --> D{"API key valid?"}
+    D -- No --> R(["HTTP 401"])
+    D -- Yes --> E{"Request valid?"}
+    E -- No --> V(["Validation error response"])
+    E -- Yes --> F["Execution service"]
+    F --> G["Load language configuration"]
+    G --> H["Create Docker container"]
+    H --> I["Create source archive"]
+    I --> J["Transfer source into container"]
+    J --> K{"Compile command configured?"}
+    K -- "Yes: C++, C, Java" --> L["Compile"]
+    K -- "No: Python, JavaScript" --> N["Execute code"]
+    L --> M{"Compiled successfully?"}
+    M -- Yes --> N
+    M -- No --> O["Capture result"]
+    N --> O["Capture stdout, stderr,<br/>exit code and execution time"]
+    O --> P["Remove container"]
+    P --> Q(["HTTP response"])
 ```
 
 <br>
@@ -215,10 +216,10 @@ curl http://localhost:3000/health
 
 Local base URL: `http://localhost:3000`
 
-| Method | Endpoint | Purpose | Rate limited |
-|---|---|---|---|
-| `GET` | `/health` | Server health | No |
-| `POST` | `/api/execute` | Execute code | Yes |
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Server health |
+| `POST` | `/api/execute` | Execute code (API key required) |
 
 <br>
 
@@ -234,6 +235,8 @@ Local base URL: `http://localhost:3000`
 <br>
 
 ### `POST /api/execute`
+
+Include the API key in the `x-api-key` request header.
 
 <br>
 
@@ -369,56 +372,6 @@ Submitted code is treated as untrusted. Several restrictions work together to li
 
 <br>
 
-## Rate Limiting
-
-Each client IP has a bucket of tokens, held in an in-memory `Map`.
-
-<br>
-
-| Setting | Value |
-|---|---|
-| Capacity | 5 tokens |
-| Refill rate | 1 token per second |
-| Cost per request | 1 token |
-| Stale bucket threshold | 10 minutes |
-| Cleanup interval | 1 minute |
-
-<br>
-<br>
-<br>
-
-```mermaid
-flowchart TD
-    A["Request from IP"] --> B["Get or create bucket"]
-    B --> C["Refill for elapsed time,<br/>capped at 5"]
-    C --> D{"At least 1 token?"}
-    D -- Yes --> E["Consume 1 token and continue"]
-    D -- No --> F["Reject with HTTP 429"]
-```
-
-<br>
-<br>
-
-**Example:** a new client sends requests in quick succession.
-
-<br>
-
-| Moment | Result |
-|---|---|
-| Requests 1 to 5, at once | Allowed, bucket is now empty |
-| Request 6, immediately | Rejected with `429` |
-| About 1 second later | One token refilled, one request allowed |
-| After a long pause | Bucket holds 5 again, never more |
-
-<br>
-
-- The limiter applies to `/api/execute`, not `/health`.
-- It runs before the controller, so requests that fail validation still consume a token.
-- State resets on restart and is not shared between processes.
-- Express `trust proxy` is not enabled. Behind a reverse proxy, clients may share one bucket.
-
-<br>
-
 ## Testing
 
 <br>
@@ -436,8 +389,6 @@ npm run test:languages     # language tests
 |---|---|
 | `execution.test.ts` | Health, C++ execution, stdin and empty stdin, compilation and runtime errors, both timeouts, larger programs, output limits |
 | `languages.test.ts` | Execution and stdin for all five languages |
-| `rate-limiter.test.ts` | Initial capacity, independent IPs, refill, stale cleanup |
-| `rate-limiter-middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
 
 <br>
 
@@ -467,12 +418,11 @@ docker-code-execution-engine/
 │   ├── controllers/
 │   │   └── execution.controller.ts
 │   ├── middleware/
-│   │   └── rate-limiter.middleware.ts
+│   │   └── auth.middleware.ts
 │   ├── routes/
 │   │   └── execution.routes.ts
 │   ├── services/
-│   │   ├── execution.service.ts
-│   │   └── rate-limiter.service.ts
+│   │   └── execution.service.ts
 │   ├── types/
 │   │   └── execution.types.ts
 │   ├── app.ts
@@ -480,8 +430,6 @@ docker-code-execution-engine/
 ├── test/
 │   ├── execution.test.ts
 │   ├── languages.test.ts
-│   ├── rate-limiter.test.ts
-│   ├── rate-limiter.middleware.test.ts
 │   └── tests.md
 ├── docs/
 │   ├── API.md
@@ -507,7 +455,7 @@ docker-code-execution-engine/
 | Non-root containers | Reduces the impact if submitted code misbehaves |
 | Removal after execution | Prevents leftover files and processes, and frees resources |
 | Time and output limits | Stop endless loops and excessive output from tying up the server |
-| Token bucket | Allows short bursts while limiting the sustained request rate |
+| API-key authentication | Restricts access to authorized clients |
 
 <br>
 
@@ -516,7 +464,6 @@ docker-code-execution-engine/
 
 These are **ideas, not existing features**.
 
-- [ ] Persistent or distributed rate limiting
 - [ ] More programming languages
 - [ ] Better execution observability
 - [ ] More comprehensive security testing

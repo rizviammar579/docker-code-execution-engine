@@ -1,3 +1,5 @@
+
+
 # API Reference
 
 <br>
@@ -6,10 +8,10 @@ The execution engine accepts source code over HTTP, runs it in an isolated Docke
 
 **Base URL (local):** `http://localhost:3000`
 
-| Method | Path | Purpose | Rate limited |
-|---|---|---|---|
-| `GET` | `/health` | Check that the server is running | No |
-| `POST` | `/api/execute` | Execute source code | Yes |
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | Check that the server is running |
+| `POST` | `/api/execute` | Execute source code |
 
 <br>
 
@@ -33,6 +35,8 @@ curl -i http://localhost:3000/health
 ## POST /api/execute
 
 Send a JSON body with `Content-Type: application/json`.
+
+This endpoint requires API-key authentication. Include your API key in the `x-api-key` request header.
 
 ### Request fields
 
@@ -61,6 +65,7 @@ Java class and file naming requirements: The source file must be named `Main.jav
 ```bash
 curl -i -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
   -d '{"language":"python","code":"print(input())","stdin":"hello"}'
 ```
 
@@ -90,7 +95,6 @@ Response shape:
 }
 ```
 
-
 <br>
 
 ### Execution statuses
@@ -118,13 +122,11 @@ These are separate from the execution statuses above. Do not assume they share t
 
 | Condition | HTTP status | Response body |
 |---|---|---|
+| Missing or invalid API key | 401 | Authentication error response |
 | Unsupported language, empty code, code over 100 KB, or non-string `stdin` | 400 | `{"error":"<specified_error>"}` |
 | Malformed JSON | 400 (Express default) | Express default error response; no custom error middleware |
 | JSON body over 110 KB | 413 (Express default) | Express default error response; no custom error middleware |
-| Client IP unavailable | 400 | `{"status":"error","message":"Unable to identify client IP."}` |
-| Rate limit exceeded | 429 | `{"status":"error","message":"Too many requests. Please try again later."}` |
 | Docker failure | 500 | `{"error":"Internal server error"}` |
-
 
 <br>
 
@@ -159,25 +161,3 @@ Containers also run with:
 - Read-only root filesystem.
 - Temporary writable `/workspace` and `/tmp` filesystems.
 
-<br>
-
-## Rate limiting
-
-`POST /api/execute` uses an in-memory token bucket for each client IP.
-
-- Each IP starts with 5 tokens, which is also the maximum capacity.
-- Each request costs 1 token.
-- Tokens refill at 1 per second.
-- A request with fewer than 1 token receives HTTP `429`.
-- Buckets are removed after more than 10 minutes of inactivity.
-- Stale buckets are checked every 60 seconds.
-- Buckets reset when the server restarts.
-- Buckets are not shared between separate server processes.
-
-<br>
-
-The rate limiter is applied to the execution route, not the health endpoint.
-
-Express `trust proxy` is not enabled. Behind a reverse proxy, clients may therefore share the proxy's IP and consequently share one rate-limit bucket.
-
-**Invalid requests also consume tokens** because the rate-limiter middleware runs before the execution controller validates the request.
