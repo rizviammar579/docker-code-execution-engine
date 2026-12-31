@@ -3,6 +3,14 @@ import request from "supertest";
 import app from "../src/app.js";
 import { executeCodeService } from "../src/services/execution.service.js";
 
+import "dotenv/config";
+
+const API_KEY = process.env.EXECUTION_ENGINE_API_KEY;
+
+if (!API_KEY) {
+    throw new Error("EXECUTION_ENGINE_API_KEY is not configured for tests.");
+}
+
 describe("Docker Code Execution Engine", () => {
 
     it("1. should return 200 when service is running", async () => {
@@ -15,6 +23,7 @@ describe("Docker Code Execution Engine", () => {
     it("2. should execute a basic C++ program", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: '#include <iostream>\nint main() { std::cout << "Hello World"; return 0; }'
@@ -29,6 +38,7 @@ describe("Docker Code Execution Engine", () => {
     it("3. should correctly handle stdin", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -50,6 +60,7 @@ describe("Docker Code Execution Engine", () => {
     it("4. should return compilation errors", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: "int main() { this is invalid code; }"
@@ -64,6 +75,7 @@ describe("Docker Code Execution Engine", () => {
     it("5. should detect runtime errors", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -81,6 +93,7 @@ describe("Docker Code Execution Engine", () => {
     it("6. should terminate programs exceeding execution timeout", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -97,6 +110,7 @@ describe("Docker Code Execution Engine", () => {
     it("7. should execute programs with empty stdin", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -117,6 +131,7 @@ describe("Docker Code Execution Engine", () => {
     it("8. should execute a larger C++ BST program", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -182,6 +197,7 @@ describe("Docker Code Execution Engine", () => {
     it("9. should enforce stdout output limit", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -203,6 +219,7 @@ describe("Docker Code Execution Engine", () => {
     it("10. should enforce stderr output limit", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `

@@ -2,11 +2,21 @@ import { describe, it, expect } from "vitest";
 import request from "supertest";
 import app from "../src/app.js";
 
+import "dotenv/config";
+
+const API_KEY = process.env.EXECUTION_ENGINE_API_KEY;
+
+if (!API_KEY) {
+    throw new Error("EXECUTION_ENGINE_API_KEY is not configured for tests.");
+}
+
+
 describe("Multi-language execution tests", () => {
 
     it("should execute C++ code", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -34,6 +44,7 @@ describe("Multi-language execution tests", () => {
     it("should execute C code", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "c",
                 code: `
@@ -67,6 +78,7 @@ describe("Multi-language execution tests", () => {
     it("should execute Python code", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "python",
                 code: `
@@ -94,6 +106,7 @@ print(count_words(words))
     it("should execute Java code", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "java",
                 code: `
@@ -128,6 +141,7 @@ print(count_words(words))
     it("should execute JavaScript code", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "javascript",
                 code: `
@@ -149,6 +163,7 @@ print(count_words(words))
     it("should handle stdin in C++", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "cpp",
                 code: `
@@ -173,6 +188,7 @@ print(count_words(words))
     it("should handle stdin in C", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "c",
                 code: `
@@ -196,6 +212,7 @@ print(count_words(words))
     it("should handle stdin in Python", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "python",
                 code: `a, b = map(int, input().split())
@@ -211,6 +228,7 @@ print(a + b)`,
     it("should handle stdin in Java", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "java",
                 code: `
@@ -236,6 +254,7 @@ print(a + b)`,
     it("should handle stdin in JavaScript", async () => {
         const response = await request(app)
             .post("/api/execute")
+            .set("x-api-key", API_KEY)
             .send({
                 language: "javascript",
                 code: `
