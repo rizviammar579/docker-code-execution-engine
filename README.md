@@ -458,9 +458,12 @@ flowchart TD
 <br>
 
 ```bash
-npm test                   # test suite
-npm run test:functional    # execution behavior
-npm run test:languages     # language tests
+npm run test                           # all test suite
+npm run test:functional    
+npm run test:languages    
+npm run test:rate-limiter    
+npm run test:middleware/rate-limiter    
+npm run test:middleware/auth    
 ```
 
 <br>
@@ -471,7 +474,8 @@ npm run test:languages     # language tests
 | `execution.test.ts` | Health, C++ execution, stdin and empty stdin, compilation and runtime errors, both timeouts, larger programs, output limits |
 | `languages.test.ts` | Execution and stdin for all five languages |
 | `rate-limiter.test.ts` | Initial capacity, independent IPs, refill, stale cleanup |
-| `rate-limiter.middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
+| `rate-limiter-middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
+| `auth-middleware.test.ts` | Valid API keys, unauthorized requests, HTTP 401 |
 
 <br>
 
@@ -516,7 +520,7 @@ docker-code-execution-engine/
 │   ├── languages.test.ts
 │   ├── rate-limiter.test.ts
 │   ├── rate-limiter-middleware.test.ts
-│   └── tests.md
+│   └── auth-middleware.test.ts
 ├── docs/
 │   ├── API.md
 │   └── SETUP.md
