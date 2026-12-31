@@ -189,6 +189,7 @@ Run specific test groups:
 ```bash
 npm run test:functional
 npm run test:languages
+npm run test:middleware/auth
 ```
 
 <br>

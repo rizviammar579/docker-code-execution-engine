@@ -377,9 +377,10 @@ Submitted code is treated as untrusted. Several restrictions work together to li
 <br>
 
 ```bash
-npm test                   # test suite
-npm run test:functional    # execution behavior
-npm run test:languages     # language tests
+npm run test                     # test suite
+npm run test:functional          # execution behavior
+npm run test:languages           # language tests
+npm run test:middleware/auth     # authentication tests
 ```
 
 <br>
@@ -389,6 +390,7 @@ npm run test:languages     # language tests
 |---|---|
 | `execution.test.ts` | Health, C++ execution, stdin and empty stdin, compilation and runtime errors, both timeouts, larger programs, output limits |
 | `languages.test.ts` | Execution and stdin for all five languages |
+| `auth-middleware.test.ts` | Valid API keys, unauthorized requests, HTTP 401 |
 
 <br>
 
@@ -430,7 +432,7 @@ docker-code-execution-engine/
 ├── test/
 │   ├── execution.test.ts
 │   ├── languages.test.ts
-│   └── tests.md
+│   └── auth-middleware.test.ts
 ├── docs/
 │   ├── API.md
 │   └── SETUP.md
