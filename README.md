@@ -1,3 +1,4 @@
+
 <div align="center">
 
 # Docker Code Execution Engine
@@ -16,12 +17,10 @@
 
 [Features](#features) • [Architecture](#architecture) • [Quick Start](#quick-start) • [API](#api) • [Security](#security-and-isolation) • [Testing](#testing)
 
-
 </div>
 
 
 ## Overview
-
 
 The engine accepts source code over HTTP, executes it inside a Docker container and returns the output. Each run is restricted in memory, CPU, processes, time, network access and permissions.
 
@@ -38,6 +37,7 @@ It is built for **single-user** use and runs as a single server process.
 | 🌐 | **Five languages** | C++, C, Python, Java and JavaScript |
 | ♻️ | **Shared pipeline** | One execution service driven by language configuration |
 | 🔒 | **Container isolation** | Non-root, no network, read-only root filesystem |
+| 🔑 | **API-key authentication** | Protects the execution endpoint using a shared API key |
 | ⏱️ | **Time limits** | Separate compilation and execution timeouts |
 | 📏 | **Size limits** | Caps on source code, request body and output |
 | ⌨️ | **Stdin** | Optional program input |
@@ -92,7 +92,8 @@ Each language has its own image:
 ```mermaid
 flowchart LR
     Client(["👤 Client"]) --> Routes["Routes"]
-    Routes --> Limiter["Rate limiter<br/>middleware"]
+    Routes --> Auth["API-key authentication<br/>middleware"]
+    Auth --> Limiter["Rate limiter<br/>middleware"]
     Limiter --> Controller["Controller"]
     Controller --> Service["executeCodeService"]
     Config[("Language<br/>configuration")] --> Service
@@ -106,6 +107,7 @@ flowchart LR
 | Layer | Responsibility |
 |---|---|
 | Routes | Receive HTTP requests |
+| Authentication middleware | Validates the API key before allowing access |
 | Rate limiter middleware | Decides whether the client may make another request |
 | Controller | Validates the request |
 | Execution service | Manages the execution lifecycle through `executeCodeService` |
@@ -121,24 +123,26 @@ flowchart LR
 ```mermaid
 flowchart TD
     A(["Client request"]) --> B["Express route"]
-    B --> C{"Token available?"}
-    C -- No --> R(["HTTP 429"])
-    C -- Yes --> D{"Request valid?"}
-    D -- No --> V(["Validation error response"])
-    D -- Yes --> E["Execution service"]
-    E --> F["Load language configuration"]
-    F --> G["Create Docker container"]
-    G --> H["Create source archive"]
-    H --> I["Transfer source into container"]
-    I --> J{"Compile command configured?"}
-    J -- "Yes: C++, C, Java" --> K["Compile"]
-    J -- "No: Python, JavaScript" --> M["Execute code"]
-    K --> L{"Compiled successfully?"}
-    L -- Yes --> M
-    L -- No --> N["Capture result"]
-    M --> N["Capture stdout, stderr,<br/>exit code and execution time"]
-    N --> O["Remove container"]
-    O --> P(["HTTP response"])
+    B --> C{"Valid API key?"}
+    C -- No --> R(["HTTP 401"])
+    C -- Yes --> D{"Token available?"}
+    D -- No --> S(["HTTP 429"])
+    D -- Yes --> E{"Request valid?"}
+    E -- No --> V(["Validation error response"])
+    E -- Yes --> F["Execution service"]
+    F --> G["Load language configuration"]
+    G --> H["Create Docker container"]
+    H --> I["Create source archive"]
+    I --> J["Transfer source into container"]
+    J --> K{"Compile command configured?"}
+    K -- "Yes: C++, C, Java" --> L["Compile"]
+    K -- "No: Python, JavaScript" --> N["Execute code"]
+    L --> M{"Compiled successfully?"}
+    M -- Yes --> N
+    M -- No --> O["Capture result"]
+    N --> O["Capture stdout, stderr,<br/>exit code and execution time"]
+    O --> P["Remove container"]
+    P --> Q(["HTTP response"])
 ```
 
 <br>
@@ -166,7 +170,27 @@ npm install
 
 <br>
 
-### 2. Build the Docker images
+### 2. Configure API authentication
+
+The execution endpoint requires an API key. Set the `API_KEY` environment variable before starting the server.
+
+**Linux/macOS:**
+
+```bash
+export API_KEY="your-secret-api-key"
+```
+
+**Windows PowerShell:**
+
+```powershell
+$env:API_KEY = "your-secret-api-key"
+```
+
+Keep the key private and do not commit it to version control.
+
+<br>
+
+### 3. Build the Docker images
 
 Build one image for each language. Replace the placeholders with the matching Dockerfile path and build context:
 
@@ -178,11 +202,9 @@ docker build -t java-execution-env:1.0 -f ./docker/java/Dockerfile .
 docker build -t javascript-execution-env:1.0 -f ./docker/javascript/Dockerfile .
 ```
 
-
-
 <br>
 
-### 3. Run the server
+### 4. Run the server
 
 Development:
 
@@ -199,7 +221,7 @@ npm start
 
 <br>
 
-### 4. Check it
+### 5. Check it
 
 ```bash
 curl http://localhost:3000/health
@@ -215,10 +237,10 @@ curl http://localhost:3000/health
 
 Local base URL: `http://localhost:3000`
 
-| Method | Endpoint | Purpose | Rate limited |
-|---|---|---|---|
-| `GET` | `/health` | Server health | No |
-| `POST` | `/api/execute` | Execute code | Yes |
+| Method | Endpoint | Purpose | Authentication | Rate limited |
+|---|---|---|---|---|
+| `GET` | `/health` | Server health | No | No |
+| `POST` | `/api/execute` | Execute code | API key required | Yes |
 
 <br>
 
@@ -235,6 +257,8 @@ Local base URL: `http://localhost:3000`
 
 ### `POST /api/execute`
 
+This endpoint requires an API key in the `x-api-key` request header.
+
 <br>
 
 | Field | Type | Required | Description |
@@ -245,31 +269,34 @@ Local base URL: `http://localhost:3000`
 
 <br>
 
-#### Example:  C++
+#### Example: C++
 
 ```bash
 curl -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
   -d '{"language":"cpp","code":"#include <iostream>\nint main() { std::cout << \"Hello World\"; }","stdin":""}'
 ```
 
 <br>
 
-#### Example:  stdin with Python
+#### Example: stdin with Python
 
 ```bash
 curl -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
   -d '{"language":"python","code":"print(input())","stdin":"hello"}'
 ```
 
 <br>
 
-#### Example:  Java with Main class
+#### Example: Java with Main class
 
 ```bash
 curl -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
   -d '{"language":"java","code":"public class Main { public static void main(String[] args) { System.out.println(\"Hello\"); } }"}'
 ```
 
@@ -311,7 +338,6 @@ A successful code execution returns a JSON response similar to:
 
 ### Execution statuses
 
-
 | Status | Meaning |
 |---|---|
 | ✅ `success` | Program ran successfully |
@@ -320,6 +346,14 @@ A successful code execution returns a JSON response similar to:
 | ⏱️ `timeout` | Execution time limit exceeded |
 | ⌛ `compilation_timeout` | Compilation time limit exceeded |
 | 📤 `output_limit_exceeded` | Output limit exceeded |
+
+<br>
+
+### Authentication errors
+
+Requests with a missing or invalid API key are rejected with HTTP `401 Unauthorized`.
+
+Authentication is checked before rate limiting and code execution.
 
 <br>
 
@@ -413,7 +447,7 @@ flowchart TD
 <br>
 
 - The limiter applies to `/api/execute`, not `/health`.
-- It runs before the controller, so requests that fail validation still consume a token.
+- It runs after authentication and before the controller, so requests that fail validation still consume a token.
 - State resets on restart and is not shared between processes.
 - Express `trust proxy` is not enabled. Behind a reverse proxy, clients may share one bucket.
 
@@ -437,7 +471,7 @@ npm run test:languages     # language tests
 | `execution.test.ts` | Health, C++ execution, stdin and empty stdin, compilation and runtime errors, both timeouts, larger programs, output limits |
 | `languages.test.ts` | Execution and stdin for all five languages |
 | `rate-limiter.test.ts` | Initial capacity, independent IPs, refill, stale cleanup |
-| `rate-limiter-middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
+| `rate-limiter.middleware.test.ts` | Allowed requests, HTTP 429, separate IP limits |
 
 <br>
 
@@ -445,7 +479,6 @@ npm run test:languages     # language tests
 
 <br>
 <br>
-
 
 
 ## 📂 Project Structure
@@ -467,6 +500,7 @@ docker-code-execution-engine/
 │   ├── controllers/
 │   │   └── execution.controller.ts
 │   ├── middleware/
+│   │   ├── auth.middleware.ts
 │   │   └── rate-limiter.middleware.ts
 │   ├── routes/
 │   │   └── execution.routes.ts
@@ -481,7 +515,7 @@ docker-code-execution-engine/
 │   ├── execution.test.ts
 │   ├── languages.test.ts
 │   ├── rate-limiter.test.ts
-│   ├── rate-limiter.middleware.test.ts
+│   ├── rate-limiter-middleware.test.ts
 │   └── tests.md
 ├── docs/
 │   ├── API.md
@@ -507,6 +541,7 @@ docker-code-execution-engine/
 | Non-root containers | Reduces the impact if submitted code misbehaves |
 | Removal after execution | Prevents leftover files and processes, and frees resources |
 | Time and output limits | Stop endless loops and excessive output from tying up the server |
+| API-key authentication | Restricts access to the execution endpoint to clients with the configured key |
 | Token bucket | Allows short bursts while limiting the sustained request rate |
 
 <br>

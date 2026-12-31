@@ -1,3 +1,4 @@
+
 # API Reference
 
 <br>
@@ -6,10 +7,38 @@ The execution engine accepts source code over HTTP, runs it in an isolated Docke
 
 **Base URL (local):** `http://localhost:3000`
 
-| Method | Path | Purpose | Rate limited |
-|---|---|---|---|
-| `GET` | `/health` | Check that the server is running | No |
-| `POST` | `/api/execute` | Execute source code | Yes |
+| Method | Path | Purpose | Authentication | Rate limited |
+|---|---|---|---|---|
+| `GET` | `/health` | Check that the server is running | No | No |
+| `POST` | `/api/execute` | Execute source code | API key required | Yes |
+
+<br>
+
+## Authentication
+
+`POST /api/execute` requires an API key supplied through the `x-api-key` request header.
+
+The expected API key is configured using the `API_KEY` environment variable.
+
+**Example:**
+
+```bash
+export API_KEY="your-secret-api-key"
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:API_KEY = "your-secret-api-key"
+```
+
+Include the key in every execution request:
+
+```bash
+-H "x-api-key: YOUR_API_KEY"
+```
+
+Requests with a missing or invalid API key are rejected with HTTP `401 Unauthorized` before reaching the rate limiter or execution controller.
 
 <br>
 
@@ -32,7 +61,7 @@ curl -i http://localhost:3000/health
 
 ## POST /api/execute
 
-Send a JSON body with `Content-Type: application/json`.
+Send a JSON body with `Content-Type: application/json` and a valid API key in the `x-api-key` header.
 
 ### Request fields
 
@@ -61,6 +90,7 @@ Java class and file naming requirements: The source file must be named `Main.jav
 ```bash
 curl -i -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
   -d '{"language":"python","code":"print(input())","stdin":"hello"}'
 ```
 
@@ -90,7 +120,6 @@ Response shape:
 }
 ```
 
-
 <br>
 
 ### Execution statuses
@@ -118,13 +147,13 @@ These are separate from the execution statuses above. Do not assume they share t
 
 | Condition | HTTP status | Response body |
 |---|---|---|
+| Missing or invalid API key | 401 | Authentication error response |
 | Unsupported language, empty code, code over 100 KB, or non-string `stdin` | 400 | `{"error":"<specified_error>"}` |
 | Malformed JSON | 400 (Express default) | Express default error response; no custom error middleware |
 | JSON body over 110 KB | 413 (Express default) | Express default error response; no custom error middleware |
 | Client IP unavailable | 400 | `{"status":"error","message":"Unable to identify client IP."}` |
 | Rate limit exceeded | 429 | `{"status":"error","message":"Too many requests. Please try again later."}` |
 | Docker failure | 500 | `{"error":"Internal server error"}` |
-
 
 <br>
 
@@ -180,4 +209,15 @@ The rate limiter is applied to the execution route, not the health endpoint.
 
 Express `trust proxy` is not enabled. Behind a reverse proxy, clients may therefore share the proxy's IP and consequently share one rate-limit bucket.
 
-**Invalid requests also consume tokens** because the rate-limiter middleware runs before the execution controller validates the request.
+**Invalid requests also consume tokens** because the rate-limiter middleware runs before the execution controller validates the request. However, requests with missing or invalid API keys are rejected before reaching the rate limiter and do not consume tokens.
+
+<br>
+
+## Middleware execution order
+
+The `/api/execute` route processes requests in the following order:
+
+1. **API-key authentication:** Checks the `x-api-key` header. Invalid or missing keys receive HTTP `401`.
+2. **Rate limiter:** Checks the client's IP bucket. Requests without available tokens receive HTTP `429`.
+3. **Execution controller:** Validates the request body and passes valid requests to the execution service.
+4. **Execution service:** Runs the source code inside an isolated Docker container.

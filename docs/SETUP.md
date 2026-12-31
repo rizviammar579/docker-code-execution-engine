@@ -1,3 +1,4 @@
+
 # Setup Guide
 
 Run all commands from the project root.
@@ -26,10 +27,7 @@ docker info
 
 ## 1. Install Dependencies
 
-
-
 Install the project dependencies:
-
 
 ```bash
 npm install
@@ -37,7 +35,31 @@ npm install
 
 <br>
 
-## 2. Build Docker Execution Images
+## 2. Configure API Authentication
+
+The execution endpoint is protected using API-key authentication.
+
+The server expects an API key through the `API_KEY` environment variable. Configure it before starting the server.
+
+### Linux/macOS
+
+```bash
+export API_KEY="your-secret-api-key"
+```
+
+### Windows PowerShell
+
+```powershell
+$env:API_KEY = "your-secret-api-key"
+```
+
+Use a strong secret key and keep it private. Do not commit your API key to version control.
+
+The same key must be supplied by clients through the `x-api-key` request header when calling `POST /api/execute`.
+
+<br>
+
+## 3. Build Docker Execution Images
 
 The execution engine requires five separate Docker images, one for each supported programming language.
 
@@ -79,7 +101,7 @@ You should find these five images:
 
 <br>
 
-## 3. Start the Server
+## 4. Start the Server
 
 ### Development
 
@@ -109,7 +131,7 @@ The server listens on port `3000`.
 
 <br>
 
-## 4. Verify the Installation
+## 5. Verify the Installation
 
 <br>
 
@@ -134,25 +156,72 @@ Expected response:
 
 ### Test Code Execution
 
-Send a request to execute a Python program:
+Send a request to execute a Python program.
+
+Replace `YOUR_API_KEY` with the API key configured in the environment:
 
 ```bash
 curl -X POST http://localhost:3000/api/execute \
   -H "Content-Type: application/json" \
+  -H "x-api-key: YOUR_API_KEY" \
   -d '{"language":"python","code":"print(\"Hello World\")"}'
 ```
 
-This verifies that the API can accept a request and execute code using the Python Docker image.
-
-For request fields, supported languages and response details, see the [API Reference](API.md).
-
+This verifies that the API can authenticate the request, accept the code and execute it using the Python Docker image.
 
 <br>
 
+### Test Authentication
 
-## 5. Run Tests
+Try sending a request without the API key:
 
-Make sure Docker is running and all five execution images have been built before running the tests.
+```bash
+curl -i -X POST http://localhost:3000/api/execute \
+  -H "Content-Type: application/json" \
+  -d '{"language":"python","code":"print(\"Hello World\")"}'
+```
+
+The server should reject the request with HTTP `401 Unauthorized`.
+
+You can also test with an incorrect API key:
+
+```bash
+curl -i -X POST http://localhost:3000/api/execute \
+  -H "Content-Type: application/json" \
+  -H "x-api-key: invalid-key" \
+  -d '{"language":"python","code":"print(\"Hello World\")"}'
+```
+
+This request should also return HTTP `401 Unauthorized`.
+
+<br>
+
+### Test Rate Limiting
+
+Send multiple authenticated requests quickly using the same client IP:
+
+```bash
+for i in {1..6}; do
+  curl -i -X POST http://localhost:3000/api/execute \
+    -H "Content-Type: application/json" \
+    -H "x-api-key: YOUR_API_KEY" \
+    -d '{"language":"python","code":"print(\"Hello World\")"}'
+done
+```
+
+The default token bucket allows 5 requests initially and refills at 1 token per second.
+
+When the available tokens are exhausted, additional requests should receive HTTP `429 Too Many Requests`.
+
+<br>
+
+For request fields, supported languages and response details, see the [API Reference](API.md).
+
+<br>
+
+## 6. Run Tests
+
+Make sure Docker is running and all five execution images have been built before running the execution tests.
 
 <br>
 
@@ -189,7 +258,6 @@ npm run test:middleware/rate-limiter
 
 <br>
 
-
 ## Troubleshooting
 
 <br>
@@ -200,6 +268,7 @@ npm run test:middleware/rate-limiter
 | Permission denied on Docker socket | Ensure your user has permission to access the Docker daemon. |
 | Docker image not found | Rebuild the required image and verify its tag using `docker image ls`. |
 | Port 3000 already in use | Stop the process currently using port 3000. |
+| Requests return HTTP 401 | Check that `API_KEY` is configured and that the request includes the correct `x-api-key` header. |
 | Requests return HTTP 429 | The rate limit has been exceeded. Wait for tokens to refill. |
 | Code execution fails | Check that the required language image exists and Docker is running. |
 
